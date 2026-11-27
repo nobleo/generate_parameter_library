@@ -293,16 +293,17 @@ The generated code holds it as an enum, so it can be compared and switched on wi
 cpp_namespace:
   control_mode:
     type: enum
-    enum_values: [position, velocity, effort]
-    default_value: position
+    enum_values: [POSITION, VELOCITY, EFFORT]
+    default_value: POSITION
     description: "Interface that the controller commands"
 ```
 
 On the node, `control_mode` is a string parameter.
-A `one_of<>` validator with the `enum_values` is added automatically and runs before any other validator, so a value that is not listed is rejected; writing `one_of<>` yourself is an error.
+A `one_of_case_insensitive<>` validator with the `enum_values` is added automatically and runs before any other validator, so a value that is not listed is rejected; writing `one_of<>` yourself is an error.
+Values are matched without regard to ASCII case, so `velocity` and `Velocity` both select `VELOCITY`.
 The values are used verbatim as enumerators, so each must be an identifier that starts with a letter and is not a C++ or Python keyword.
-They must be unique, and `default_value` must be one of them.
-Prefer lowercase values: uppercase ones such as `ERROR` (a macro on Windows), `NULL` or `EOF` collide with common macros in C++.
+They must be unique, also when case is ignored, and `default_value` must be one of them as written.
+Avoid values that are common C++ macros, such as `ERROR` (a macro on Windows), `NULL` or `EOF`.
 Quote values such as `on`, `off`, `yes` or `no`, which YAML otherwise reads as booleans.
 
 The enum is named after the parameter in PascalCase (`ControlMode`) and declared in the struct that holds the parameter, `Params` or the struct of its group.
@@ -310,20 +311,23 @@ Its name must differ from that struct, `Params` and the other members of the str
 In C++, it is an `enum class`, and string conversions are generated in the namespace:
 
 ```c++
-if (params.control_mode == cpp_namespace::Params::ControlMode::velocity) {
+if (params.control_mode == cpp_namespace::Params::ControlMode::VELOCITY) {
   // ...
 }
 RCLCPP_INFO(logger, "control mode: %s", to_string(params.control_mode).c_str());
-// throws std::invalid_argument for a string that is not listed
+// ignores case; throws std::invalid_argument for a string that is not listed
 auto mode = cpp_namespace::from_string<cpp_namespace::Params::ControlMode>("effort");
 ```
 
 In Python, the enum class derives from `(str, enum.Enum)`, so its members still compare equal to their strings:
 
 ```python
-params.control_mode == cpp_namespace.Params.ControlMode.velocity
-params.control_mode == "velocity"  # also True
+params.control_mode == cpp_namespace.Params.ControlMode.VELOCITY
+params.control_mode == "VELOCITY"  # also True
+cpp_namespace.Params.ControlMode("velocity")  # lookup ignores case, gives ControlMode.VELOCITY
 ```
+
+The ROS parameter keeps the string as it was set, so `ros2 param get` shows `velocity` if that is what was set; the generated struct holds the enum member.
 
 Mapped parameters (`__map_`) cannot have type `enum` yet, and there is no enum array type; use `string` with `one_of<>` or `string_array` with `subset_of<>` there.
 
@@ -375,6 +379,7 @@ Note: `lt<>`, `gt<>`, `lt_eq<>`, or `gt_eq<>` cannot be used together with `boun
 | size_lt<>    | [length]            | Length string is less than specified length    |
 | not_empty<>  | []                  | String parameter is not empty                  |
 | one_of<>     | [[val1, val2, ...]] | String is one of the specified values          |
+| one_of_case_insensitive<> | [[val1, val2, ...]] | String is one of the specified values, ignoring ASCII case |
 
 **Array validators**
 | Function               | Arguments           | Description                                         |

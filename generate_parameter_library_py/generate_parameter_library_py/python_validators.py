@@ -67,6 +67,21 @@ class ParameterValidators:
             return f"Parameter '{param.name}' with the value '{param.value}' is not in the set {str(values)}"
         return ''
 
+    def equals_case_insensitive(lhs, rhs):
+        # ASCII only, like the C++ implementation
+        def lower(s):
+            return ''.join(c.lower() if c.isascii() else c for c in s)
+
+        return lower(lhs) == lower(rhs)
+
+    def one_of_case_insensitive(param, values):
+        if not any(
+            ParameterValidators.equals_case_insensitive(param.value, value)
+            for value in values
+        ):
+            return f"Parameter '{param.name}' with the value '{param.value}' is not in the set {str(values)} (case-insensitive)"
+        return ''
+
     # Array validators
     def unique(param):
         if len(set(param.value)) != len(param.value):

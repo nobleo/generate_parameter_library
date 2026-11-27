@@ -54,6 +54,7 @@ class ParameterValidationMarkdown:
             'lt_eq': 'less than or equal to VALUES',
             'gt_eq': 'greater than or equal to VALUES',
             'one_of': 'one of the specified values: VALUES',
+            'one_of_case_insensitive': 'one of the specified values, ignoring case: VALUES',
             'fixed_size': 'length must be equal to VALUES',
             'size_gt': 'length is greater than VALUES',
             'size_lt': 'length is less than VALUES',

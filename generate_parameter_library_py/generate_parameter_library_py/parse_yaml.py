@@ -222,7 +222,8 @@ def validate_enum_values(
     param_name: str, enum_values: Any, default_value: Any, validations_dict: dict
 ):
     if validations_dict is not None and any(
-        validation_base_name(name) == 'one_of' for name in validations_dict
+        validation_base_name(name) in ('one_of', 'one_of_case_insensitive')
+        for name in validations_dict
     ):
         raise compile_error(
             f"Parameter {param_name} has type 'enum', which takes its allowed "
@@ -264,6 +265,17 @@ def validate_enum_values(
         raise compile_error(
             f"Parameter {param_name} lists {', '.join(duplicates)} more than once "
             "in 'enum_values'."
+        )
+    # Values are matched case-insensitively, so they must differ in more than case.
+    lowered = [value.lower() for value in enum_values]
+    case_duplicates = sorted(
+        {value for value in enum_values if lowered.count(value.lower()) > 1}
+    )
+    if case_duplicates:
+        raise compile_error(
+            f"Parameter {param_name} lists {', '.join(case_duplicates)} in "
+            "'enum_values', which differ only in case. Values are matched "
+            'case-insensitively.'
         )
     if isinstance(default_value, bool):
         raise compile_error(
@@ -1130,7 +1142,10 @@ def preprocess_inputs(language, name, value, nested_name_list):
     if defined_type == 'enum':
         # Validated first, so that only listed values reach the conversion
         # to the enum and the other validators.
-        validations_dict = {'one_of<>': [enum_values], **validations_dict}
+        validations_dict = {
+            'one_of_case_insensitive<>': [enum_values],
+            **validations_dict,
+        }
 
     validate_validator_combinations(param_name, defined_type, validations_dict)
 

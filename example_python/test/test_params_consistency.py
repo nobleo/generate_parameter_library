@@ -91,7 +91,7 @@ class TestParamsConsistency(unittest.TestCase):
     def test_control_mode(self):
         self.assertIs(
             self.params.control_mode,
-            admittance_controller.Params.ControlMode.position,
+            admittance_controller.Params.ControlMode.POSITION,
         )
         # the node holds a plain string, which the enum member compares equal to
         node_value = self.node.get_parameter('control_mode').value
@@ -338,30 +338,40 @@ class TestParamsConsistency(unittest.TestCase):
         )
 
     def test_update_enum_control_mode(self):
-        self.node.set_parameters([Parameter('control_mode', value='effort')])
+        self.node.set_parameters([Parameter('control_mode', value='EFFORT')])
         updated_params = self.listener.get_params()
         self.assertIs(
             updated_params.control_mode,
-            admittance_controller.Params.ControlMode.effort,
+            admittance_controller.Params.ControlMode.EFFORT,
         )
         self.assertEqual(
             updated_params.control_mode,
             self.node.get_parameter('control_mode').value,
         )
 
+    def test_update_enum_ignores_case(self):
+        result = self.node.set_parameters([Parameter('control_mode', value='Effort')])
+        self.assertTrue(result[0].successful)
+        self.assertIs(
+            self.listener.get_params().control_mode,
+            admittance_controller.Params.ControlMode.EFFORT,
+        )
+        # the node keeps the string as it was set
+        self.assertEqual(self.node.get_parameter('control_mode').value, 'Effort')
+
     def test_reject_enum_value_not_listed(self):
         result = self.node.set_parameters([Parameter('control_mode', value='torque')])
         self.assertFalse(result[0].successful)
-        self.assertEqual(self.listener.get_params().control_mode, 'position')
-        self.assertEqual(self.node.get_parameter('control_mode').value, 'position')
+        self.assertEqual(self.listener.get_params().control_mode, 'POSITION')
+        self.assertEqual(self.node.get_parameter('control_mode').value, 'POSITION')
 
     def test_enum_read_from_declared_parameter(self):
         # a new listener reads the value the node already holds
-        self.node.set_parameters([Parameter('control_mode', value='velocity')])
+        self.node.set_parameters([Parameter('control_mode', value='VELOCITY')])
         listener = admittance_controller.ParamListener(self.node)
         self.assertIs(
             listener.get_params().control_mode,
-            admittance_controller.Params.ControlMode.velocity,
+            admittance_controller.Params.ControlMode.VELOCITY,
         )
 
     def test_update_lt_eq_fifteen(self):

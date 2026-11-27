@@ -29,12 +29,16 @@
 
 """Code generation and definition checks for `type: enum` parameters."""
 
+import enum
+import textwrap
+
 import pytest
 
 from generate_parameter_library_py.generate_cpp_header import run as run_cpp
 from generate_parameter_library_py.generate_markdown import run as run_markdown
 from generate_parameter_library_py.generate_python_module import run as run_python
 from generate_parameter_library_py.parse_yaml import GenerateCode, YAMLSyntaxError
+from generate_parameter_library_py.python_validators import ParameterValidators
 from generate_parameter_library_py.validate_config import validate
 
 DEFINITION = """\
@@ -87,7 +91,11 @@ def test_cpp_header_declares_enum_class_and_conversions(tmp_path):
     # the ROS parameter stays a string
     assert 'auto parameter = rclcpp::ParameterType::PARAMETER_STRING;' in header
     assert 'auto parameter = to_parameter_value(updated_params.control_mode);' in header
-    assert 'one_of<std::string>(param, {"position", "velocity", "effort"})' in header
+    assert (
+        'one_of_case_insensitive<std::string>(param, {"position", "velocity", "effort"})'
+        in header
+    )
+    assert 'if (equals_case_insensitive(value, "velocity")) {' in header
     assert (
         f'updated_params.control_mode = from_string<{control_mode}>(param.as_string());'
         in header
@@ -130,7 +138,7 @@ def test_cpp_validation_on_enum_runs_after_one_of(tmp_path):
     )
 
     update = header[header.index('(prefix_ + "checked")') :]
-    assert update.index('one_of<std::string>') < update.index(
+    assert update.index('one_of_case_insensitive<std::string>') < update.index(
         'custom_validators::check'
     )
 
@@ -148,9 +156,10 @@ def test_python_module_declares_str_enum(tmp_path):
     # declare_parameter gets the string value of the default
     assert 'parameter = updated_params.control_mode.value' in module
     assert (
-        'ParameterValidators.one_of(param, ["position", "velocity", "effort"])'
+        'ParameterValidators.one_of_case_insensitive(param, ["position", "velocity", "effort"])'
         in module
     )
+    assert 'def _missing_(cls, value):' in module
     assert (
         'updated_params.control_mode = updated_params.ControlMode(param.value)'
         in module
@@ -168,7 +177,10 @@ def test_markdown_documents_enum_as_string_with_allowed_values(tmp_path):
 
     assert '* Type: `enum`' in docs
     assert '* Default Value: "position"' in docs
-    assert "one of the specified values: ['position', 'velocity', 'effort']" in docs
+    assert (
+        "one of the specified values, ignoring case: ['position', 'velocity', 'effort']"
+        in docs
+    )
 
 
 def test_validate_config_checks_enum_values(tmp_path):
@@ -179,7 +191,7 @@ def test_validate_config_checks_enum_values(tmp_path):
         'test_params:\n'
         '  ros__parameters:\n'
         '    control_mode: torque\n'
-        '    required_mode: fast\n'
+        '    required_mode: Fast\n'  # matched case-insensitively
     )
 
     diagnostics = validate([str(definition)], [str(config)])
@@ -220,6 +232,20 @@ def test_validate_config_checks_enum_values(tmp_path):
                 '  one_of<>: [[fast, slow]]',
             ],
             "Remove the 'one_of' validation",
+        ),
+        (
+            [
+                'mode',
+                'type: enum',
+                'enum_values: [fast, slow]',
+                'validation:',
+                '  one_of_case_insensitive<>: [[fast, slow]]',
+            ],
+            "Remove the 'one_of' validation",
+        ),
+        (
+            ['mode', 'type: enum', 'enum_values: [fast, slow, Fast]'],
+            "Fast, fast in 'enum_values', which differ only in case",
         ),
         (['mode', 'type: enum', 'enum_values: [fast, 2nd]'], 'not a valid identifier'),
         (['mode', 'type: enum', 'enum_values: [fast, a-b]'], 'not a valid identifier'),
@@ -371,3 +397,37 @@ def test_group_named_params_does_not_hide_the_enum_type(tmp_path):
     assert 'struct Params {' in header.split('struct Pid {')[1]
     mode = '::test_params::Params::Pid::Mode'
     assert f'{mode} mode = {mode}::a;' in header
+
+
+@pytest.mark.parametrize(
+    'value, valid',
+    [('velocity', True), ('Velocity', True), ('VELOCITY', True), ('torque', False)],
+)
+def test_python_one_of_case_insensitive(value, valid):
+    class Param:
+        name = 'control_mode'
+
+    param = Param()
+    param.value = value
+    result = ParameterValidators.one_of_case_insensitive(
+        param, ['position', 'velocity', 'effort']
+    )
+    assert (result == '') == valid
+    if not valid:
+        assert "with the value 'torque' is not in the set" in result
+
+
+def test_python_enum_lookup_ignores_case(tmp_path):
+    module = generate(tmp_path, run_python, 'params.py')
+    # run only the enum class, the module itself needs rclpy
+    start = module.index('class ControlMode(str, enum.Enum):')
+    end = module.index('return None', start) + len('return None')
+    source = textwrap.dedent(module[start:end])
+    namespace = {'enum': enum, 'ParameterValidators': ParameterValidators}
+    exec(source, namespace)
+    control_mode = namespace['ControlMode']
+
+    assert control_mode('Velocity') is control_mode.velocity
+    assert control_mode('EFFORT') is control_mode.effort
+    with pytest.raises(ValueError):
+        control_mode('torque')

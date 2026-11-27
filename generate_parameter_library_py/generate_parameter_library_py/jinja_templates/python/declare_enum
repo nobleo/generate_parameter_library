@@ -2,3 +2,12 @@ class {{enum_name}}(str, enum.Enum):
 {%- for value in enum_values %}
     {{value}} = "{{value}}"
 {%- endfor %}
+
+    @classmethod
+    def _missing_(cls, value):
+        # look up a value case-insensitively, as the one_of_case_insensitive validator does
+        if isinstance(value, str):
+            for member in cls:
+                if ParameterValidators.equals_case_insensitive(member.value, value):
+                    return member
+        return None

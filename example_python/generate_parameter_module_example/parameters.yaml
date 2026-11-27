@@ -13,8 +13,8 @@ admittance_controller:
       "custom_validators::no_args_validator": null
   control_mode:
     type: enum
-    enum_values: [position, velocity, effort]
-    default_value: position
+    enum_values: [POSITION, VELOCITY, EFFORT]
+    default_value: POSITION
     description: "test code generation for enum parameters"
   subset_selection:
     type: string_array

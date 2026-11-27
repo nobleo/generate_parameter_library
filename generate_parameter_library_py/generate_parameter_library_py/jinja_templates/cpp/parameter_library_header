@@ -51,6 +51,30 @@ using rsl::gt_eq;
 using rsl::one_of;
 using rsl::to_parameter_result_msg;
 
+// ASCII case-insensitive string comparison, used by enum parameters
+[[nodiscard]] inline bool equals_case_insensitive(std::string_view lhs, std::string_view rhs) {
+    auto const to_lower = [](char c) {
+        return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    };
+    return std::equal(lhs.begin(), lhs.end(), rhs.begin(), rhs.end(),
+                      [&](char l, char r) { return to_lower(l) == to_lower(r); });
+}
+
+template <typename T>
+[[nodiscard]] auto one_of_case_insensitive(rclcpp::Parameter const& parameter,
+                                           std::vector<T> const& collection)
+    -> tl::expected<void, std::string> {
+    auto const& param_value = parameter.get_value<T>();
+    if (std::any_of(collection.begin(), collection.end(), [&](auto const& item) {
+            return equals_case_insensitive(param_value, item);
+        })) {
+        return {};
+    }
+    return tl::unexpected(fmt::format(
+        "Parameter '{}' with the value '{}' is not in the set '{{{}}}' (case-insensitive)",
+        parameter.get_name(), param_value, fmt::join(collection, ", ")));
+}
+
 template <typename T>
 [[nodiscard]] auto to_parameter_value(T value) {
     return rclcpp::ParameterValue(value);
@@ -96,7 +120,7 @@ rclcpp::Time __stamp;
     template <>
     [[nodiscard]] inline {{enum.lang_type}} from_string<{{enum.lang_type}}>(std::string_view value) {
 {%- for value in enum.enum_values %}
-      if (value == "{{value}}") {
+      if (equals_case_insensitive(value, "{{value}}")) {
         return {{enum.lang_type}}::{{value}};
       }
 {%- endfor %}
